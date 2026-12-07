@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ScamLens — On-Device AI Scam Message Detector</title>
+<meta name="description" content="Paste a suspicious text or email and ScamLens scores it with an on-device Naive Bayes model. No server, no tracking, nothing leaves your device.">
+<style>
+  :root { --bg:#0f172a; --card:#ffffff; --ink:#0f172a; --muted:#64748b; --line:#e2e8f0;
+          --green:#16a34a; --amber:#d97706; --red:#dc2626; --accent:#2563eb; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+         background:#f1f5f9; color:var(--ink); line-height:1.55; }
+  header { background:var(--bg); color:#f8fafc; padding:44px 20px 36px; text-align:center; }
+  header h1 { margin:0 0 8px; font-size:2.1rem; letter-spacing:-.02em; }
+  header h1 span { color:#60a5fa; }
+  header p { margin:6px auto; max-width:640px; color:#cbd5e1; }
+  .pill { display:inline-block; margin-top:12px; padding:5px 14px; border:1px solid #334155;
+          border-radius:999px; font-size:.85rem; color:#93c5fd; }
+  main { max-width:860px; margin:-18px auto 40px; padding:0 16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px;
+          padding:22px; margin-bottom:18px; box-shadow:0 1px 3px rgba(15,23,42,.06); }
+  h2 { margin:0 0 10px; font-size:1.15rem; }
+  textarea { width:100%; min-height:110px; padding:12px; font:inherit; font-size:1rem;
+             border:1px solid #cbd5e1; border-radius:10px; resize:vertical; }
+  textarea:focus { outline:2px solid var(--accent); border-color:var(--accent); }
+  .row { display:flex; gap:10px; flex-wrap:wrap; margin-top:12px; align-items:center; }
+  button { cursor:pointer; font:inherit; font-weight:600; border-radius:10px; border:0; padding:11px 20px; }
+  .primary { background:var(--accent); color:#fff; }
+  .primary:hover { background:#1d4ed8; }
+  .ghost { background:#f1f5f9; color:var(--ink); border:1px solid var(--line); }
+  .chip { background:#eef2ff; color:#3730a3; border:1px solid #c7d2fe; padding:6px 12px;
+          border-radius:999px; font-size:.85rem; font-weight:600; }
+  .chip:hover { background:#e0e7ff; }
+  .examples-label { font-size:.85rem; color:var(--muted); margin-top:14px; }
+  #result { display:none; }
+  .verdict { display:inline-block; padding:6px 16px; border-radius:999px; font-weight:700; color:#fff; }
+  .verdict.scam { background:var(--red); }
+  .verdict.suspicious { background:var(--amber); }
+  .verdict.safe { background:var(--green); }
+  .gauge { height:14px; background:#e2e8f0; border-radius:999px; overflow:hidden; margin:14px 0 6px; }
+  .gauge > div { height:100%; border-radius:999px; transition:width .4s ease; }
+  .gauge-labels { display:flex; justify-content:space-between; font-size:.8rem; color:var(--muted); }
+  .msg { background:#f8fafc; border:1px solid var(--line); border-radius:10px; padding:14px; margin-top:14px; }
+  mark { background:#fde68a; padding:0 2px; border-radius:3px; }
+  .expl { margin:14px 0 0; padding-left:20px; }
+  .expl li { margin-bottom:6px; }
+  .meta { font-size:.85rem; color:var(--muted); margin-top:12px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:14px; }
+  .stat { background:#f8fafc; border:1px solid var(--line); border-radius:10px; padding:14px; }
+  .stat b { font-size:1.4rem; display:block; }
+  .stat span { font-size:.85rem; color:var(--muted); }
+  #selftest-out { white-space:pre-wrap; font-family:ui-monospace,Menlo,Consolas,monospace;
+                 font-size:.85rem; background:#0f172a; color:#e2e8f0; border-radius:10px;
+                 padding:14px; margin-top:12px; display:none; }
+  footer { text-align:center; color:var(--muted); font-size:.85rem; padding:0 16px 32px; }
+  footer a { color:var(--accent); }
+  @media (max-width:560px){ header h1{font-size:1.6rem;} .card{padding:16px;} }
+</style>
+</head>
+<body>
+<header>
+  <h1>ScamLens <span>— spot the scam before you tap</span></h1>
+  <p>An on-device AI detector for scam texts, emails and DMs. Paste a suspicious message and get a risk score with a plain-English explanation — in under a second.</p>
+  <div class="pill">100% private &middot; no server &middot; no tracking &middot; nothing leaves your device</div>
+</header>
+
+<main>
+  <section class="card">
+    <h2>Check a message</h2>
+    <textarea id="input" placeholder="Paste a suspicious SMS, email or chat message here…"></textarea>
+    <div class="row">
+      <button class="primary" id="analyze">Analyze message</button>
+      <button class="ghost" id="clear">Clear</button>
+    </div>
+    <p class="examples-label">Try an example:</p>
+    <div class="row" id="examples"></div>
+  </section>
+
+  <section class="card" id="result">
+    <h2>Result</h2>
+    <span class="verdict" id="verdict"></span>
+    <div class="gauge"><div id="gauge-fill"></div></div>
+    <div class="gauge-labels"><span>0 — looks safe</span><span id="risk-num"></span><span>100 — likely scam</span></div>
+    <div class="msg" id="highlighted"></div>
+    <ul class="expl" id="expl"></ul>
+    <p class="meta" id="model-meta"></p>
+  </section>
+
+  <section class="card">
+    <h2>How it works</h2>
+    <div class="grid">
+      <div class="stat"><b>TF-IDF-style Naive Bayes</b><span>Multinomial Naive Bayes trained from scratch (no libraries) on 120 hand-labelled messages — 60 scam, 60 legitimate — covering prize, bank, parcel, crypto, job and tax scams.</span></div>
+      <div class="stat"><b>Transparent rules</b><span>A small rule layer flags link shorteners, urgency pressure, prize language, requests for sensitive data, and brand impersonation — so the verdict can be explained, not just asserted.</span></div>
+      <div class="stat"><b>Fully on-device</b><span>The trained model ships as a 634-word vocabulary inside this page. Your message is never uploaded, stored or sent anywhere.</span></div>
+    </div>
+    <div class="row" style="margin-top:16px">
+      <button class="ghost" id="selftest">Run self-test on 20 held-out messages</button>
+    </div>
+    <pre id="selftest-out"></pre>
+    <p class="meta">Held-out accuracy is measured live in your browser against 20 messages the model never saw during training. Small dataset, honestly reported — this is a prototype aid, not a substitute for verifying with the real company through its official app or number.</p>
+  </section>
+
+  <section class="card">
+    <h2>Why this matters</h2>
+    <p>Scam texts cost victims billions every year, and the people most at risk — older adults, new immigrants, anyone in a hurry — rarely have a tool that explains <em>why</em> a message is dangerous. Cloud-based detectors ask you to upload private messages to a stranger's server. ScamLens does the same job on your own device, and shows its work: the exact phrases that raised the alarm.</p>
+    <p class="meta">Built for SLAY HACKS 2026. Source, training data and training script are open on GitHub (MIT). Works offline — save this page and use it anywhere.</p>
+  </section>
+</main>
+
+<footer>
+  ScamLens &middot; built for <a href="https://slayy-hacks.devpost.com/">SLAY HACKS 2026</a> &middot;
+  <a href="https://github.com/xtractea/scam-lens">github.com/xtractea/scam-lens</a> &middot; MIT License
+</footer>
+
+<script src="model.js"></script>
+<script src="classifier.js"></script>
+<script src="test-data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
