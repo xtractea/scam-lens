@@ -1,0 +1,15 @@
+1
+00:00:00,000 --> 00:00:30,000
+ScamLens spots scam texts and emails - with AI that runs entirely on your device.
+
+2
+00:00:30,000 --> 00:01:00,000
+Paste a message. The model scores it and shows which phrases raised the alarm.
+
+3
+00:01:00,000 --> 00:01:30,000
+Real messages score low. Nothing is uploaded - your messages stay on your device.
+
+4
+00:01:30,000 --> 00:02:00,000
+20 out of 20 on unseen messages. Free, open source, offline-ready.
